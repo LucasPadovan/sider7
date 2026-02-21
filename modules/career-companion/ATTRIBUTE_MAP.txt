@@ -1,0 +1,71 @@
+================================================================================
+PES 2021 - PLAYER ATTRIBUTES MEMORY MAP
+================================================================================
+
+Base Pointer: ptrPlayer (from cheat table)
+
+--------------------------------------------------------------------------------
+ATTRIBUTE                  OFFSET    BIT_START    BIT_LENGTH    MAX_VALUE
+--------------------------------------------------------------------------------
+Height                     0x00      0            8             255
+Weight                     0x01      0            8             255
+Offensive Awareness        0x03      0            7             127
+Speed                      0x04      1            7             127
+Dribbling                  0x05      6            7             127
+Ball Control               0x06      5            7             127
+Tight Possession           0x08      0            7             127
+Finishing                  0x08      7            7             127
+Low Pass                   0x09      6            7             127
+Lofted Pass                0x0A      5            7             127
+Heading                    0x0C      0            7             127
+Defensive Awareness        0x0D      1            7             127
+Ball Winning               0x0E      2            7             127
+Kicking Power              0x0F      3            7             127
+Acceleration               0x11      5            7             127
+Body Control               0x12      6            7             127
+Physical Contact           0x13      7            7             127
+Jump                       0x14      0            7             127
+Stamina                    0x16      2            7             127
+--------------------------------------------------------------------------------
+
+NOTES:
+- All offsets are relative to ptrPlayer base address
+- Bit positions are 0-indexed (0 = rightmost/LSB, 7 = leftmost/MSB)
+- Attributes with bit_start + bit_length > 8 span multiple bytes
+- Most attributes use 7 bits (0-127 range)
+- Height and Weight use 8 bits (0-255 range)
+
+USAGE IN LUA:
+To add an attribute to the ATTRIBUTE_MAP table:
+
+{
+    id = "attribute_id",
+    name = "Display Name",
+    offset = 0xXX,
+    bit_start = X,
+    bit_length = X,
+    max = XXX
+}
+
+EXAMPLE - Reading Heading:
+- Address: ptrPlayer + 0x0C
+- Read 1 byte from address
+- Extract bits 0-6 (7 bits total)
+- Value range: 0-127
+
+EXAMPLE - Reading Finishing (spans bytes):
+- Address: ptrPlayer + 0x08
+- Read 2 bytes from address (u16)
+- Extract bits 7-13 (7 bits total)
+- Value range: 0-127
+
+BIT EXTRACTION FORMULA (Lua 5.1):
+value = math.floor(byte_value / (2^bit_start)) % (2^bit_length)
+
+BIT REPLACEMENT FORMULA (Lua 5.1):
+current = math.floor(byte_value / (2^bit_start)) % (2^bit_length)
+cleared = byte_value - (current * (2^bit_start))
+new_byte = cleared + (new_value * (2^bit_start))
+
+================================================================================
+

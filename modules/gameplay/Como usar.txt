@@ -1,0 +1,4 @@
+Poner el archivo en la carpeta de modules
+Buscar el archivo sider.ini y agregar debajo de otros modulos:
+lua.module = "Dynamic_Difficulty.lua"
+

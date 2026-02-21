@@ -1,0 +1,27 @@
+check limit on values
+make it work for the navigator
+see if we can add limits to the values
+see if we can add skills
+see if we can add group of values that can be upped or downed together
+    see if we can add trainers that should be applied to the player, so they can improve specific areas
+    trainers might have effect on reducing some stats, augment others
+    trainers should cost money somehow
+
+Create a db in the master league companion to track the players and stats
+
+See if we can look at dates and matches
+See if we can look at sponsors, stadium, followers, news
+
+
+
+
+
+For BudgetSetter
+See if we can add sponsors, prices, etc
+should happen at the end of the season or by completing objectives
+See how could we track objectives
+
+
+
+
+See if we can make the followers decrease because something happened
