@@ -1,5 +1,5 @@
 -- Player Attributes Navigator for PES 2021
--- Navigate through attributes with PgUp/PgDn, modify with Home/End
+-- Navigate through categories with [ / ], attributes with PgUp/PgDn, modify with Home/End
 -- Lua 5.1 Compatible
 
 local m = {}
@@ -7,52 +7,147 @@ local m = {}
 -- Key definitions
 local KEY_PAGEUP   = 0x21  -- Navigate to previous attribute
 local KEY_PAGEDOWN = 0x22  -- Navigate to next attribute
-local KEY_HOME     = 0x24  -- Increase current attribute
-local KEY_END      = 0x23  -- Decrease current attribute
+local KEY_HOME     = 0x24  -- Increase/Toggle value
+local KEY_END      = 0x23  -- Decrease/Toggle value
+local KEY_PREV_CAT = 0xDB  -- [ : Previous Category
+local KEY_NEXT_CAT = 0xDD  -- ] : Next Category
 
--- Complete attribute map with memory offsets and bit positions
--- All attributes are 7-bit values (0-127) unless otherwise noted
-local ATTRIBUTE_MAP = {
-    {id = "height",              name = "Height",              offset = 0x00, bit_start = 0, bit_length = 8, max = 255},
-    {id = "weight",              name = "Weight",              offset = 0x01, bit_start = 0, bit_length = 8, max = 255},
-    {id = "offensive_awareness", name = "Offensive Awareness", offset = 0x03, bit_start = 0, bit_length = 7, max = 127},
-    {id = "speed",               name = "Speed",               offset = 0x04, bit_start = 1, bit_length = 7, max = 127},
-    {id = "dribbling",           name = "Dribbling",           offset = 0x05, bit_start = 6, bit_length = 7, max = 127},
-    {id = "ball_control",        name = "Ball Control",        offset = 0x06, bit_start = 5, bit_length = 7, max = 127},
-    {id = "tight_possession",    name = "Tight Possession",    offset = 0x08, bit_start = 0, bit_length = 7, max = 127},
-    {id = "finishing",           name = "Finishing",           offset = 0x08, bit_start = 7, bit_length = 7, max = 127},
-    {id = "low_pass",            name = "Low Pass",            offset = 0x09, bit_start = 6, bit_length = 7, max = 127},
-    {id = "lofted_pass",         name = "Lofted Pass",         offset = 0x0A, bit_start = 5, bit_length = 7, max = 127},
-    {id = "heading",             name = "Heading",             offset = 0x0C, bit_start = 0, bit_length = 7, max = 127},
-    {id = "defensive_awareness", name = "Defensive Awareness", offset = 0x0D, bit_start = 1, bit_length = 7, max = 127},
-    {id = "ball_winning",        name = "Ball Winning",        offset = 0x0E, bit_start = 2, bit_length = 7, max = 127},
-    {id = "kicking_power",       name = "Kicking Power",       offset = 0x0F, bit_start = 3, bit_length = 7, max = 127},
-    {id = "acceleration",        name = "Acceleration",        offset = 0x11, bit_start = 5, bit_length = 7, max = 127},
-    {id = "body_control",        name = "Body Control",        offset = 0x12, bit_start = 6, bit_length = 7, max = 127},
-    {id = "physical_contact",    name = "Physical Contact",    offset = 0x13, bit_start = 7, bit_length = 7, max = 127},
-    {id = "jump",                name = "Jump",                offset = 0x14, bit_start = 0, bit_length = 7, max = 127},
-    {id = "stamina",             name = "Stamina",             offset = 0x16, bit_start = 2, bit_length = 7, max = 127},
+-- Map Types: "int", "bool", "select"
+
+local INFO_MAP = {
+    {id = "weight",           name = "Weight",           offset = 0x01, bit_start = 0, bit_length = 8, max = 255, type = "int"},
+    {id = "height",           name = "Height",           offset = 0x00, bit_start = 0, bit_length = 8, max = 255, type = "int"},
+    {id = "age",              name = "Age",              offset = 0x1C, bit_start = 0, bit_length = 6, max = 63,  type = "int"},
+    {id = "stronger_foot",    name = "Stronger Foot",    offset = 0x03, bit_start = 7, bit_length = 1, max = 1,   type = "select", labels = {[0]="Right", [1]="Left"}},
+    {id = "wf_usage",         name = "Weak Foot Usage",  offset = 0x23, bit_start = 0, bit_length = 2, max = 3,   type = "select", labels = {[0]="1", [1]="2", [2]="3", [3]="4"}},
+    {id = "wf_accuracy",      name = "Weak Foot Accuracy",offset = 0x22, bit_start = 4, bit_length = 2, max = 3,   type = "select", labels = {[0]="1", [1]="2", [2]="3", [3]="4"}},
+    {id = "form",             name = "Form",             offset = 0x17, bit_start = 4, bit_length = 3, max = 7,   type = "select", labels = {[0]="1", [1]="2", [2]="3", [3]="4", [4]="5", [5]="6", [6]="7", [7]="8"}},
+    {id = "injury_res",       name = "Injury Resistance",offset = 0x22, bit_start = 6, bit_length = 2, max = 2,   type = "select", labels = {[0]="1", [1]="2", [2]="3"}},
+    {id = "playing_style",    name = "Playing Style",    offset = 0x1D, bit_start = 3, bit_length = 5, max = 21,  type = "select", labels = {
+        [0]="-", [1]="Goal Poacher", [2]="Dummy Runner", [3]="Fox in the Box", [4]="Prolific Winger", 
+        [5]="Classic No. 10", [6]="Hole Player", [7]="Box-to-Box", [8]="Anchor Man", [9]="The Destroyer", 
+        [10]="Extra Frontman", [11]="Offensive Full-back", [12]="Defensive Full-back", [13]="Target Man", 
+        [14]="Creative Playmaker", [15]="Build Up", [16]="Offensive Goalkeeper", [17]="Defensive Goalkeeper", 
+        [18]="Roaming Flank", [19]="Cross Specialist", [20]="Orchestrator", [21]="Full-back Finisher"
+    }},
 }
 
-local base_step = 1
+local POSITION_MAP = {
+    {id = "cf",  name = "CF", offset = 0x1F, bit_start = 1, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "ss",  name = "SS", offset = 0x1F, bit_start = 3, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "lwf", name = "LWF",offset = 0x1F, bit_start = 5, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "rwf", name = "RWF",offset = 0x20, bit_start = 0, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "amf", name = "AMF",offset = 0x20, bit_start = 2, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "lmf", name = "LMF",offset = 0x21, bit_start = 0, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "rmf", name = "RMF",offset = 0x21, bit_start = 2, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "cmf", name = "CMF",offset = 0x20, bit_start = 6, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "dmf", name = "DMF",offset = 0x20, bit_start = 4, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "lb",  name = "LB", offset = 0x21, bit_start = 6, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "rb",  name = "RB", offset = 0x22, bit_start = 0, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "cb",  name = "CB", offset = 0x21, bit_start = 4, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+    {id = "gk",  name = "GK", offset = 0x22, bit_start = 2, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
+}
+
+local ABILITY_MAP = {
+    {id = "offensive_awareness", name = "Offensive Awareness", offset = 0x03, bit_start = 0, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "ball_control",        name = "Ball Control",        offset = 0x06, bit_start = 5, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "dribbling",           name = "Dribbling",           offset = 0x05, bit_start = 6, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "tight_possession",    name = "Tight Possession",    offset = 0x08, bit_start = 0, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "low_pass",            name = "Low Pass",            offset = 0x09, bit_start = 6, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "lofted_pass",         name = "Lofted Pass",         offset = 0x0A, bit_start = 5, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "finishing",           name = "Finishing",           offset = 0x08, bit_start = 7, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "heading",             name = "Heading",             offset = 0x0C, bit_start = 0, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "place_kicking",       name = "Place Kicking",       offset = 0x0E, bit_start = 5, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "curl",                name = "Curl",                offset = 0x10, bit_start = 0, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "speed",               name = "Speed",               offset = 0x14, bit_start = 7, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "acceleration",        name = "Acceleration",        offset = 0x18, bit_start = 7, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "kicking_power",       name = "Kicking Power",       offset = 0x18, bit_start = 0, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "jump",                name = "Jump",                offset = 0x19, bit_start = 6, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "physical_contact",    name = "Physical Contact",    offset = 0x15, bit_start = 6, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "balance",             name = "Balance",             offset = 0x16, bit_start = 5, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "stamina",             name = "Stamina",             offset = 0x1A, bit_start = 5, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "defensive_awareness", name = "Defensive Awareness", offset = 0x04, bit_start = 0, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "ball_winning",        name = "Ball Winning",        offset = 0x0C, bit_start = 7, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "aggression",          name = "Aggression",          offset = 0x0D, bit_start = 6, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "gk_awareness",        name = "GK Awareness",        offset = 0x04, bit_start = 7, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "gk_catching",         name = "GK Catching",         offset = 0x10, bit_start = 7, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "gk_clearing",         name = "GK Clearing",         offset = 0x11, bit_start = 6, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "gk_reflexes",         name = "GK Reflexes",         offset = 0x12, bit_start = 5, bit_length = 7, min = 40, max = 99, type = "int"},
+    {id = "gk_reach",            name = "GK Reach",            offset = 0x14, bit_start = 0, bit_length = 7, min = 40, max = 99, type = "int"},
+}
+
+local SKILL_MAP = {
+    {id = "scissors_feint",    name = "Scissors Feint",    offset = 0x24, bit_start = 4, bit_length = 1, max = 1, type = "bool"},
+    {id = "double_touch",      name = "Double Touch",      offset = 0x24, bit_start = 5, bit_length = 1, max = 1, type = "bool"},
+    {id = "flip_flap",         name = "Flip Flap",         offset = 0x24, bit_start = 6, bit_length = 1, max = 1, type = "bool"},
+    {id = "marseille_turn",    name = "Marseille Turn",    offset = 0x24, bit_start = 7, bit_length = 1, max = 1, type = "bool"},
+    {id = "sombrero",          name = "Sombrero",          offset = 0x25, bit_start = 0, bit_length = 1, max = 1, type = "bool"},
+    {id = "cross_over_turn",   name = "Cross Over Turn",   offset = 0x25, bit_start = 1, bit_length = 1, max = 1, type = "bool"},
+    {id = "cut_behind_turn",   name = "Cut Behind & Turn", offset = 0x25, bit_start = 2, bit_length = 1, max = 1, type = "bool"},
+    {id = "scotch_move",       name = "Scotch Move",       offset = 0x25, bit_start = 3, bit_length = 1, max = 1, type = "bool"},
+    {id = "step_on_skill",     name = "Step On Skill control", offset = 0x29, bit_start = 4, bit_length = 1, max = 1, type = "bool"},
+    {id = "heading_skill",     name = "Heading (Skill)",   offset = 0x29, bit_start = 5, bit_length = 1, max = 1, type = "bool"},
+    {id = "long_range_drive",  name = "Long Range Drive",  offset = 0x29, bit_start = 6, bit_length = 1, max = 1, type = "bool"},
+    {id = "chip_shot_ctrl",    name = "Chip shot control", offset = 0x29, bit_start = 7, bit_length = 1, max = 1, type = "bool"},
+    {id = "long_range_shoot",  name = "Long Range Shooting",offset = 0x29, bit_start = 2, bit_length = 1, max = 1, type = "bool"},
+    {id = "knuckle_shot",      name = "Knuckle Shot",      offset = 0x25, bit_start = 3, bit_length = 1, max = 1, type = "bool"},
+    {id = "dipping_shot",      name = "Dipping Shot",      offset = 0x28, bit_start = 4, bit_length = 1, max = 1, type = "bool"},
+    {id = "rising_shots",      name = "Rising Shots",      offset = 0x28, bit_start = 5, bit_length = 1, max = 1, type = "bool"},
+    {id = "acrobatic_fin",     name = "Acrobatic Finishing",offset = 0x25, bit_start = 4, bit_length = 1, max = 1, type = "bool"},
+    {id = "heel_trick",        name = "Heel Trick",        offset = 0x25, bit_start = 5, bit_length = 1, max = 1, type = "bool"},
+    {id = "first_time_shot",   name = "First-time Shot",   offset = 0x25, bit_start = 6, bit_length = 1, max = 1, type = "bool"},
+    {id = "one_touch_pass",    name = "One-touch Pass",    offset = 0x25, bit_start = 7, bit_length = 1, max = 1, type = "bool"},
+    {id = "through_passing",   name = "Through Passing",   offset = 0x29, bit_start = 3, bit_length = 1, max = 1, type = "bool"},
+    {id = "weighted_pass",     name = "Weighted Pass",     offset = 0x26, bit_start = 0, bit_length = 1, max = 1, type = "bool"},
+    {id = "pinpoint_cross",    name = "Pinpoint Crossing", offset = 0x26, bit_start = 1, bit_length = 1, max = 1, type = "bool"},
+    {id = "outside_curler",    name = "Outside Curler",    offset = 0x26, bit_start = 2, bit_length = 1, max = 1, type = "bool"},
+    {id = "rabona",            name = "Rabona",            offset = 0x26, bit_start = 3, bit_length = 1, max = 1, type = "bool"},
+    {id = "no_look_pass",      name = "No Look Pass",      offset = 0x27, bit_start = 7, bit_length = 1, max = 1, type = "bool"},
+    {id = "low_lofted_pass",   name = "Low Lofted Pass",   offset = 0x26, bit_start = 4, bit_length = 1, max = 1, type = "bool"},
+    {id = "gk_low_punt",       name = "GK Low Punt",       offset = 0x26, bit_start = 5, bit_length = 1, max = 1, type = "bool"},
+    {id = "gk_high_punt",      name = "GK High Punt",      offset = 0x28, bit_start = 6, bit_length = 1, max = 1, type = "bool"},
+    {id = "long_throw",        name = "Long Throw",        offset = 0x26, bit_start = 6, bit_length = 1, max = 1, type = "bool"},
+    {id = "gk_long_throw",     name = "GK Long Throw",     offset = 0x26, bit_start = 7, bit_length = 1, max = 1, type = "bool"},
+    {id = "penalty_spec",      name = "Penalty Specialist",offset = 0x28, bit_start = 0, bit_length = 1, max = 1, type = "bool"},
+    {id = "gk_penalty_saver",  name = "GK Penalty Saver",  offset = 0x28, bit_start = 1, bit_length = 1, max = 1, type = "bool"},
+    {id = "gamesmanship",      name = "Gamesmanship",      offset = 0x27, bit_start = 0, bit_length = 1, max = 1, type = "bool"},
+    {id = "man_marking",       name = "Man Marking",       offset = 0x27, bit_start = 1, bit_length = 1, max = 1, type = "bool"},
+    {id = "track_back",        name = "Track Back",        offset = 0x27, bit_start = 2, bit_length = 1, max = 1, type = "bool"},
+    {id = "interception",      name = "Interception",      offset = 0x28, bit_start = 7, bit_length = 1, max = 1, type = "bool"},
+    {id = "acrobatic_clear",   name = "Acrobatic Clear",   offset = 0x27, bit_start = 3, bit_length = 1, max = 1, type = "bool"},
+    {id = "captaincy",         name = "Captaincy",         offset = 0x27, bit_start = 4, bit_length = 1, max = 1, type = "bool"},
+    {id = "super_sub",         name = "Super-Sub",         offset = 0x27, bit_start = 5, bit_length = 1, max = 1, type = "bool"},
+    {id = "fighting_spirit",   name = "Fighting Spirit",   offset = 0x27, bit_start = 6, bit_length = 1, max = 1, type = "bool"},
+}
+
+local COM_SKILL_MAP = {
+    {id = "trickster",         name = "Trickster",         offset = 0x1B, bit_start = 7, bit_length = 1, max = 1, type = "bool"},
+    {id = "mazing_run",        name = "Mazing Run",        offset = 0x1F, bit_start = 7, bit_length = 1, max = 1, type = "bool"},
+    {id = "speeding_bullet",   name = "Speeding Bullet",   offset = 0x23, bit_start = 6, bit_length = 1, max = 1, type = "bool"},
+    {id = "incisive_run",      name = "Incisive Run",      offset = 0x23, bit_start = 7, bit_length = 1, max = 1, type = "bool"},
+    {id = "long_ball_expert",  name = "Long Ball Expert",  offset = 0x24, bit_start = 0, bit_length = 1, max = 1, type = "bool"},
+    {id = "early_cross",       name = "Early Cross",       offset = 0x24, bit_start = 1, bit_length = 1, max = 1, type = "bool"},
+    {id = "long_ranger",       name = "Long Ranger",       offset = 0x24, bit_start = 2, bit_length = 1, max = 1, type = "bool"},
+}
+
+local CATEGORIES = {
+    {name = "Player Info", map = INFO_MAP},
+    {name = "Positions",   map = POSITION_MAP},
+    {name = "Abilities",   map = ABILITY_MAP},
+    {name = "Skills",      map = SKILL_MAP},
+    {name = "COM Skills",  map = COM_SKILL_MAP},
+}
+
+local current_cat = 1
+local current_index = 1
 local press_start_time = 0
-local current_index = 1  -- Currently selected attribute index (1-based)
 
 local hook_addr, cave_addr, data_addr = nil, nil, nil
 
--- Assembly instruction: cmp eax, 2; jne skip; mov [rip+0x24], rdx
--- Only saves the player pointer if EAX is 2 (filter for player data access)
 local ASM_SAVE_RDX_SAFE = "\x83\xF8\x02\x75\x07\x48\x89\x15\x24\x00\x00\x00"
-
--- Assembly instruction: jmp [rip+0]
--- Absolute indirect jump back to original game code after hook execution
 local ASM_JMP_ABS = "\xFF\x25\x00\x00\x00\x00"
-
--- Assembly instruction: jmp [rip+0] + 64-bit address
--- Used to redirect game execution to our code cave
 local ASM_HOOK_JMP = "\xFF\x25\x00\x00\x00\x00"
 
--- Lua 5.1 compatible bit operations
 local function extract_bits(value, start_bit, num_bits)
     return math.floor(value / (2^start_bit)) % (2^num_bits)
 end
@@ -64,13 +159,10 @@ local function replace_bits(original, new_value, start_bit, num_bits)
     return cleared + (clamped * (2^start_bit))
 end
 
--- Read attribute value from memory
 local function read_attribute(player_addr, attr_def)
     if not player_addr or player_addr == 0 then return 0 end
-
     local addr = player_addr + attr_def.offset
     local bytes_needed = math.ceil((attr_def.bit_start + attr_def.bit_length) / 8)
-
     if bytes_needed == 1 then
         local byte_val = memory.unpack("u8", memory.read(addr, 1))
         return extract_bits(byte_val, attr_def.bit_start, attr_def.bit_length)
@@ -80,14 +172,12 @@ local function read_attribute(player_addr, attr_def)
     end
 end
 
--- Write attribute value to memory
 local function write_attribute(player_addr, attr_def, new_value)
     if not player_addr or player_addr == 0 then return end
-
     local addr = player_addr + attr_def.offset
-    local clamped_value = math.max(0, math.min(attr_def.max, new_value))
+    local min_val = attr_def.min or 0
+    local clamped_value = math.max(min_val, math.min(attr_def.max, new_value))
     local bytes_needed = math.ceil((attr_def.bit_start + attr_def.bit_length) / 8)
-
     if bytes_needed == 1 then
         local byte_val = memory.unpack("u8", memory.read(addr, 1))
         byte_val = replace_bits(byte_val, clamped_value, attr_def.bit_start, attr_def.bit_length)
@@ -100,144 +190,134 @@ local function write_attribute(player_addr, attr_def, new_value)
 end
 
 function m.key_down(ctx, vkey)
-    if data_addr then
-        local r_data = memory.read(data_addr, 8)
-        if r_data and #r_data == 8 then
-            local player_addr = memory.unpack("u64", r_data)
-            if player_addr and player_addr > 0 then
+    if not data_addr then return end
+    local r_data = memory.read(data_addr, 8)
+    if not r_data or #r_data ~= 8 then return end
+    local player_addr = memory.unpack("u64", r_data)
+    if not player_addr or player_addr == 0 then return end
 
-                -- Navigate through attributes with PgUp/PgDn
-                if vkey == KEY_PAGEUP then
-                    current_index = current_index - 1
-                    if current_index < 1 then
-                        current_index = #ATTRIBUTE_MAP
-                    end
-                    press_start_time = 0  -- Reset timer on navigation
-                    return
-                elseif vkey == KEY_PAGEDOWN then
-                    current_index = current_index + 1
-                    if current_index > #ATTRIBUTE_MAP then
-                        current_index = 1
-                    end
-                    press_start_time = 0  -- Reset timer on navigation
-                    return
-                end
+    local cat = CATEGORIES[current_cat]
+    local map = cat.map
 
-                -- Modify current attribute with Home/End
-                if vkey == KEY_HOME or vkey == KEY_END then
-                    local attr_def = ATTRIBUTE_MAP[current_index]
+    -- Category Switching
+    if vkey == KEY_PREV_CAT then
+        current_cat = current_cat - 1
+        if current_cat < 1 then current_cat = #CATEGORIES end
+        current_index = 1
+        return
+    elseif vkey == KEY_NEXT_CAT then
+        current_cat = current_cat + 1
+        if current_cat > #CATEGORIES then current_cat = 1 end
+        current_index = 1
+        return
+    end
 
-                    if press_start_time == 0 then
-                        press_start_time = os.clock()
-                    end
+    -- Navigation
+    if vkey == KEY_PAGEUP then
+        current_index = current_index - 1
+        if current_index < 1 then current_index = #map end
+        press_start_time = 0
+        return
+    elseif vkey == KEY_PAGEDOWN then
+        current_index = current_index + 1
+        if current_index > #map then current_index = 1 end
+        press_start_time = 0
+        return
+    end
 
-                    local held_seconds = os.clock() - press_start_time
-                    local multiplier = 1
+    -- Values
+    if vkey == KEY_HOME or vkey == KEY_END then
+        local attr_def = map[current_index]
+        if attr_def.type == "bool" then
+            -- Toggle boolean
+            local current_val = read_attribute(player_addr, attr_def)
+            write_attribute(player_addr, attr_def, (current_val == 1) and 0 or 1)
+        else
+            -- Integer / Select
+            if press_start_time == 0 then press_start_time = os.clock() end
+            local held_seconds = os.clock() - press_start_time
+            local multiplier = 1
+            if held_seconds > 5.0 then multiplier = 10
+            elseif held_seconds > 3.0 then multiplier = 5
+            elseif held_seconds > 1.0 then multiplier = 2 end
 
-                    if held_seconds > 5.0 then
-                        multiplier = 10
-                    elseif held_seconds > 3.0 then
-                        multiplier = 5
-                    elseif held_seconds > 1.0 then
-                        multiplier = 2
-                    end
-
-                    local step = base_step * multiplier
-                    local current_val = read_attribute(player_addr, attr_def)
-                    local new_val = current_val
-
-                    if vkey == KEY_HOME then
-                        new_val = math.min(attr_def.max, current_val + step)
-                    else
-                        new_val = math.max(0, current_val - step)
-                    end
-
-                    write_attribute(player_addr, attr_def, new_val)
-                end
+            local current_val = read_attribute(player_addr, attr_def)
+            local new_val = current_val
+            local min_val = attr_def.min or 0
+            if vkey == KEY_HOME then
+                new_val = math.min(attr_def.max, current_val + multiplier)
+            else
+                new_val = math.max(min_val, current_val - multiplier)
             end
+            write_attribute(player_addr, attr_def, new_val)
         end
     end
 end
 
 function m.key_up(ctx, vkey)
-    -- Reset timer when modification key is released
     if vkey == KEY_HOME or vkey == KEY_END then
         press_start_time = 0
     end
 end
 
-function m.overlay_on(ctx)
-    local attr_values = {}
+local function format_value(attr_def, value)
+    if attr_def.type == "bool" then
+        return (value == 1) and "[ X]" or "[  ]"
+    elseif attr_def.type == "select" and attr_def.labels then
+        return attr_def.labels[value] or tostring(value)
+    else
+        return tostring(value)
+    end
+end
 
+function m.overlay_on(ctx)
+    local player_addr = 0
     if data_addr then
         local r_data = memory.read(data_addr, 8)
         if r_data and #r_data == 8 then
-            local player_addr = memory.unpack("u64", r_data)
-            if player_addr and player_addr > 0 then
-                -- Read all attribute values
-                for i, attr_def in ipairs(ATTRIBUTE_MAP) do
-                    attr_values[i] = read_attribute(player_addr, attr_def)
-                end
-            end
+            player_addr = memory.unpack("u64", r_data)
         end
     end
 
-    local display = "Player Attributes Navigator\n"
+    local cat = CATEGORIES[current_cat]
+    local display = string.format("Player Navigator - %s (%d/%d)\n", cat.name, current_cat, #CATEGORIES)
     display = display .. "============================\n\n"
 
-    -- Show all attributes with current selection highlighted
-    for i, attr_def in ipairs(ATTRIBUTE_MAP) do
-        local value = attr_values[i] or 0
-        local marker = (i == current_index) and " <--" or ""
-        display = display .. string.format("%-22s: %3d / %3d%s\n",
-            attr_def.name, value, attr_def.max, marker)
+    if player_addr == 0 then
+        display = display .. "WAITING FOR PLAYER DATA...\n"
+    else
+        for i, attr_def in ipairs(cat.map) do
+            local value = read_attribute(player_addr, attr_def)
+            local marker = (i == current_index) and " <--" or ""
+            local val_str = format_value(attr_def, value)
+            display = display .. string.format("%-22s: %5s%s\n", attr_def.name, val_str, marker)
+        end
     end
 
     display = display .. "\n"
     display = display .. "Controls:\n"
-    display = display .. "[Page Up/Down] : Navigate attributes\n"
-    display = display .. "[Home/End]     : Increase/Decrease value\n"
+    display = display .. "[ [ / ] ]      : Switch Category\n"
+    display = display .. "[Page Up/Down] : Navigate Attributes\n"
+    display = display .. "[Home/End]     : Change Value / Toggle\n"
 
     return display
 end
 
 function m.init(ctx)
-    -- Pattern 1: Main player data access
     local PLAYER_AOB_1 = '\xCB\xB8\x02\x00\x00\x00\x0F\x1F\x40\x00\x66\x0F\x1F\x84\x00\x00\x00\x00\x00\x0F\x10\x02\x0F\x11\x01'
-    local INJECT_OFFSET_1 = 0x13  -- Offset from pattern start to injection point
-
-    -- Find the location of original game code in memory
+    local INJECT_OFFSET_1 = 0x13
     local addr1 = memory.search_process(PLAYER_AOB_1)
     if not addr1 then return end
     
     hook_addr = addr1 + INJECT_OFFSET_1
-
-    -- Original instructions at this point (14 bytes):
-    -- 0F 10 02       - movups xmm0,[rdx]
-    -- 0F 11 01       - movups [rcx],xmm0
-    -- 0F 10 4A 10    - movups xmm1,[rdx+10]
-    -- 0F 11 49 10    - movups [rcx+10],xmm1
     local orig_bytes_14 = "\x0F\x10\x02\x0F\x11\x01\x0F\x10\x4A\x10\x0F\x11\x49\x10"
-
-    -- Allocate 128 bytes for our code cave
     cave_addr = memory.allocate_codecave(128)
-
-    -- Reserve space at offset 0x30 (48 bytes) to store the RDX register value
     data_addr = cave_addr + 0x30
-
-    -- Calculate return address (original code location + 14 bytes we're replacing)
     local ret_addr = hook_addr + 14
-
-    -- Build code cave: [Check EAX] + [Save RDX] + [Original Instructions] + [Jump Back]
     local cave_code = ASM_SAVE_RDX_SAFE .. orig_bytes_14 .. ASM_JMP_ABS .. memory.pack("u64", ret_addr)
-
-    -- Write our code cave to allocated memory
     memory.write(cave_addr, cave_code)
-
-    -- Overwrite original game code with jump to our cave
     memory.write(hook_addr, ASM_HOOK_JMP .. memory.pack("u64", cave_addr))
 
-    -- Register event handlers
     ctx.register("key_down", m.key_down)
     ctx.register("key_up", m.key_up)
     ctx.register("overlay_on", m.overlay_on)
