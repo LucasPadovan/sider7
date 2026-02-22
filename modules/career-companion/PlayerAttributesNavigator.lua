@@ -39,9 +39,17 @@ local press_start_time = 0
 local current_index = 1  -- Currently selected attribute index (1-based)
 
 local hook_addr, cave_addr, data_addr = nil, nil, nil
-local orig_bytes = "\x48\x8B\x40\x2C\x48\x89\x02"
-local ASM_SAVE_RAX = "\x48\x89\x05\x29\x00\x00\x00"
+
+-- Assembly instruction: cmp eax, 2; jne skip; mov [rip+0x24], rdx
+-- Only saves the player pointer if EAX is 2 (filter for player data access)
+local ASM_SAVE_RDX_SAFE = "\x83\xF8\x02\x75\x07\x48\x89\x15\x24\x00\x00\x00"
+
+-- Assembly instruction: jmp [rip+0]
+-- Absolute indirect jump back to original game code after hook execution
 local ASM_JMP_ABS = "\xFF\x25\x00\x00\x00\x00"
+
+-- Assembly instruction: jmp [rip+0] + 64-bit address
+-- Used to redirect game execution to our code cave
 local ASM_HOOK_JMP = "\xFF\x25\x00\x00\x00\x00"
 
 -- Lua 5.1 compatible bit operations
@@ -194,17 +202,42 @@ function m.overlay_on(ctx)
 end
 
 function m.init(ctx)
-    hook_addr = memory.search_process(orig_bytes)
-    if not hook_addr then return end
+    -- Pattern 1: Main player data access
+    local PLAYER_AOB_1 = '\xCB\xB8\x02\x00\x00\x00\x0F\x1F\x40\x00\x66\x0F\x1F\x84\x00\x00\x00\x00\x00\x0F\x10\x02\x0F\x11\x01'
+    local INJECT_OFFSET_1 = 0x13  -- Offset from pattern start to injection point
 
+    -- Find the location of original game code in memory
+    local addr1 = memory.search_process(PLAYER_AOB_1)
+    if not addr1 then return end
+    
+    hook_addr = addr1 + INJECT_OFFSET_1
+
+    -- Original instructions at this point (14 bytes):
+    -- 0F 10 02       - movups xmm0,[rdx]
+    -- 0F 11 01       - movups [rcx],xmm0
+    -- 0F 10 4A 10    - movups xmm1,[rdx+10]
+    -- 0F 11 49 10    - movups [rcx+10],xmm1
+    local orig_bytes_14 = "\x0F\x10\x02\x0F\x11\x01\x0F\x10\x4A\x10\x0F\x11\x49\x10"
+
+    -- Allocate 128 bytes for our code cave
     cave_addr = memory.allocate_codecave(128)
-    data_addr = cave_addr + 0x30
-    local ret_addr = hook_addr + 7
 
-    local cave_code = ASM_SAVE_RAX .. orig_bytes .. ASM_JMP_ABS .. memory.pack("u64", ret_addr)
+    -- Reserve space at offset 0x30 (48 bytes) to store the RDX register value
+    data_addr = cave_addr + 0x30
+
+    -- Calculate return address (original code location + 14 bytes we're replacing)
+    local ret_addr = hook_addr + 14
+
+    -- Build code cave: [Check EAX] + [Save RDX] + [Original Instructions] + [Jump Back]
+    local cave_code = ASM_SAVE_RDX_SAFE .. orig_bytes_14 .. ASM_JMP_ABS .. memory.pack("u64", ret_addr)
+
+    -- Write our code cave to allocated memory
     memory.write(cave_addr, cave_code)
+
+    -- Overwrite original game code with jump to our cave
     memory.write(hook_addr, ASM_HOOK_JMP .. memory.pack("u64", cave_addr))
 
+    -- Register event handlers
     ctx.register("key_down", m.key_down)
     ctx.register("key_up", m.key_up)
     ctx.register("overlay_on", m.overlay_on)

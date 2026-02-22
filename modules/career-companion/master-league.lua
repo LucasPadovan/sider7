@@ -378,80 +378,23 @@ function m.overlay_on(ctx)
             table.insert(lines, "        Enable with 'luajit.ext.enabled = 1' in sider.ini")
         elseif ctx.player_hook and ctx.player_hook.is_loaded() then
             -- Using DLL-based injection
-            local injection_active = ctx.player_hook.is_injection_active()
-
-            if injection_active then
-                table.insert(lines, "Status: ✅ DLL Loaded + 🔴 CODE INJECTION ACTIVE")
-            else
-                table.insert(lines, "Status: ✅ DLL Loaded (Safe Mode)")
-            end
-            table.insert(lines, "")
-
-            -- Show base address
-            local base_addr = ctx.player_hook.get_base_address()
-            if base_addr and base_addr ~= 0 then
-                table.insert(lines, string.format("PES2021.exe Base: 0x%X", base_addr))
-
-                local module_size = ctx.player_hook.get_module_size()
-                if module_size and module_size ~= 0 then
-                    table.insert(lines, string.format("Module Size:      0x%X (%d bytes)", module_size, module_size))
-                end
-            else
-                table.insert(lines, "PES2021.exe Base: Not found yet")
-            end
-
-            table.insert(lines, "")
-
-            -- Show pattern status
             if ctx.player_hook.is_active() then
-                table.insert(lines, "Pattern Scan: ✅ SUCCESS")
+                table.insert(lines, "Status: ✅ DLL Hooks Active")
 
-                local p1 = ctx.player_hook.get_pattern1_address()
-                local p2 = ctx.player_hook.get_pattern2_address()
-
-                if p1 and p1 ~= 0 then
-                    table.insert(lines, string.format("  Pattern 1: 0x%X", p1))
-                    if base_addr and base_addr ~= 0 then
-                        local offset = p1 - base_addr
-                        table.insert(lines, string.format("    (Base + 0x%X)", offset))
-                    end
-                end
-
-                if p2 and p2 ~= 0 then
-                    table.insert(lines, string.format("  Pattern 2: 0x%X", p2))
-                    if base_addr and base_addr ~= 0 then
-                        local offset = p2 - base_addr
-                        table.insert(lines, string.format("    (Base + 0x%X)", offset))
-                    end
-                end
-
-                table.insert(lines, "")
-
-                -- Show injection controls
-                if injection_active then
-                    table.insert(lines, "🔴 Code Injection: ACTIVE")
-                    table.insert(lines, "   Press '3' to disable injection")
-                    table.insert(lines, "")
-
-                    -- Try to get captured pointer
-                    local ptr = ctx.player_hook.get_pointer()
-                    if ptr and ptr ~= 0 then
-                        table.insert(lines, string.format("   Captured Pointer: 0x%X", ptr))
+                local ptr = get_player_pointer(ctx)
+                if ptr then
+                    local ptr_num = tonumber(ffi.cast("intptr_t", ptr))
+                    if ptr_num and ptr_num > 0 then
+                        table.insert(lines, string.format("        Pointer: 0x%X", ptr_num))
                     else
-                        table.insert(lines, "   Waiting for player selection...")
+                        table.insert(lines, "        Waiting for player selection...")
                     end
                 else
-                    table.insert(lines, "⚪ Code Injection: DISABLED (Safe)")
-                    table.insert(lines, "   Press '2' to enable injection")
-                    table.insert(lines, "   ⚠️  May crash if patterns are wrong!")
+                    table.insert(lines, "        Waiting for player selection...")
                 end
-
-                table.insert(lines, "")
-                table.insert(lines, "ℹ️  Check player_hook.log for details")
             else
-                table.insert(lines, "Pattern Scan: ⚠️  Not found")
-                table.insert(lines, "")
-                table.insert(lines, "ℹ️  Check player_hook.log for scan details")
+                table.insert(lines, "Status: ⚠️  DLL loaded but hooks not active")
+                table.insert(lines, "        (Patterns not found - try entering Master League)")
             end
         elseif not ptrPlayer_storage then
             table.insert(lines, "Status: ❌ Pointer storage not allocated")
@@ -551,45 +494,7 @@ function m.init(ctx)
     -- Always register overlay function so module appears in the list
     ctx.register("overlay_on", m.overlay_on)
 
-    -- Register key handler for code injection
-    ctx.register("key_down", m.key_down)
-
     log(string.format("master-league: Initialized successfully"))
-end
-
--- Key press handler
-function m.key_down(ctx, vkey)
-    -- Check for '2' key press (VK_2 = 0x32)
-    if vkey == 0x32 then
-        if ctx.player_hook and ctx.player_hook.is_loaded() then
-            if ctx.player_hook.is_injection_active() then
-                log("master-league: Code injection already active")
-            else
-                log("master-league: User pressed '2' - Enabling code injection...")
-                local success = ctx.player_hook.enable_injection()
-                if success then
-                    log("master-league: ✓ Code injection enabled! Player pointer capture active")
-                else
-                    log("master-league: ✗ Code injection failed - check player_hook.log")
-                end
-            end
-        else
-            log("master-league: player_hook DLL not loaded, cannot enable injection")
-        end
-    end
-
-    -- Check for '3' key press to disable injection (VK_3 = 0x33)
-    if vkey == 0x33 then
-        if ctx.player_hook and ctx.player_hook.is_loaded() then
-            if ctx.player_hook.is_injection_active() then
-                log("master-league: User pressed '3' - Disabling code injection...")
-                ctx.player_hook.disable_injection()
-                log("master-league: Code injection disabled")
-            else
-                log("master-league: Code injection not active")
-            end
-        end
-    end
 end
 
 return m
