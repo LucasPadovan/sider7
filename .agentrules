@@ -1,0 +1,44 @@
+# Agent Rules for Sider 7 Project
+
+This file contains critical constraints and protected resources that agents MUST NOT modify or overwrite without explicit user consent.
+
+## ⌨️ Protected Keybindings
+
+The following keys are bound to core system functions or specific module navigation. Do NOT reuse these keys for new features or overwrite them in existing modules.
+
+### Sider Core (sider.ini)
+| Key | Function | Hex Code |
+|-----|----------|----------|
+| `Space` | Toggle Overlay | `0x20` |
+| `1` | Next Module | `0x31` |
+| `~` (Tilde) | Previous Module | `0xc0` |
+| `Shift + R` | Reload Modules | `0x10 + 0x52` |
+
+### Player Attributes Navigator (PlayerAttributesNavigator.lua)
+These keys are used for navigating and modifying player attributes in the overlay.
+| Key | Function | Hex Code |
+|-----|----------|----------|
+| `[` | Previous Category | `0xDB` |
+| `]` | Next Category | `0xDD` |
+| `PageUp` | Previous Attribute | `0x21` |
+| `PageDown` | Next Attribute | `0x22` |
+| `Home` | Increase / Toggle | `0x24` |
+| `End` | Decrease / Toggle | `0x23` |
+
+## 📁 Project Structure Constraints
+- **Modules Directory**: `modules/` is the primary location for Lua scripts.
+- **Career Companion**: `modules/career-companion/` contains specialized tools for Master League.
+- **Library Files**: Files in `lib/` (referenced in `sider.ini`) are shared dependencies.
+
+## 🚫 Ignored Resources
+
+Agents should avoid modifying or analyzing these files/folders unless explicitly requested:
+- `ball-root/` (Folder)
+- `modules/career-companion/master-league.lua` (File - DEPRECATED)
+
+## 🤖 Instructions for Agents
+1. **Read this file** before proposing any new keybindings.
+2. **Warn the user** if a requested feature might conflict with these protected keys.
+3. **Respect ignored resources**: Do not attempt to refactor or modify files in the ignore list.
+4. **Preserve formatting** in Lua modules when editing, especially for configuration maps.
+5. **Follow Lua 5.1 compatibility** as restricted by the Sider environment.

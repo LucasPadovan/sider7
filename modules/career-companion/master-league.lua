@@ -1,5 +1,5 @@
 --[[
-DEPRECATED
+DEPRECATED, ignore this file unless explicitly specified
 Master League Companion v1.2
 Displays information about the currently selected player in Master League
 Reads player data from game memory using patterns from Aranaktu's Cheat Table

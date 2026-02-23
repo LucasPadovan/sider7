@@ -13,10 +13,16 @@ local KEY_PREV_CAT = 0xDB  -- [ : Previous Category
 local KEY_NEXT_CAT = 0xDD  -- ] : Next Category
 
 -- Map Types: "int", "bool", "select"
+-- WARNING: DO NOT SORT THESE MAPS, ACCESS IN THE CODE IS INDEX BASED
+local NATIONALITY_MAP = {
+    [0]="None", [1]="Afghanistan", [2]="Bahrain", [3]="Bangladesh", [4]="Bhutan", [5]="Brunei", [6]="Cambodia", [7]="China", [8]="Hong Kong", [9]="India", [10]="Indonesia", [11]="Iran", [12]="Iraq", [13]="Japan", [14]="Jordan", [15]="North Korea", [16]="South Korea", [17]="Kuwait", [18]="Laos", [19]="Lebanon", [20]="Macao", [21]="Malaysia", [22]="Maldives", [23]="Mongolia", [24]="Myanmar", [25]="Nepal", [26]="Oman", [27]="Pakistan", [28]="Palestine", [29]="Philippines", [30]="Qatar", [31]="Saudi Arabia", [32]="Singapore", [33]="Sri Lanka", [34]="Syria", [36]="Thailand", [37]="Uae", [38]="Vietnam", [39]="Yemen", [40]="Kyrgyz Republic", [41]="Tajikistan", [42]="Turkmenistan", [43]="East Timor", [44]="Algeria", [45]="Angola", [46]="Benin", [47]="Botswana", [48]="Burkina Faso", [49]="Burundi", [50]="Cameroon", [51]="Cape Verde", [52]="Central African Rep.", [53]="Chad", [54]="The Comoros", [55]="Congo Dr", [56]="Côte d'Ivoire", [57]="Djibouti", [58]="Egypt", [59]="Equatorial Guinea", [60]="Eritrea", [61]="Ethiopia", [62]="Gabon", [63]="Republic of the Gambia", [64]="Ghana", [65]="Guinea", [66]="Guinea-Bissau", [67]="Kenya", [68]="Lesotho", [69]="Liberia", [70]="Libya", [71]="Madagascar", [72]="Malawi", [73]="Mali", [74]="Mauritania", [75]="Mauritius", [76]="Morocco", [77]="Mozambique", [78]="Namibia", [79]="Niger", [80]="Nigeria", [81]="Rwanda", [82]="Sao Tomé and Principe", [83]="Senegal", [84]="Seychelles", [85]="Sierra Leone", [86]="Somalia", [87]="South Africa", [88]="Sudan", [89]="Swaziland", [90]="Tanzania", [91]="Togo", [92]="Tunisia", [93]="Uganda", [94]="Zambia", [95]="Zimbabwe", [98]="Congo", [100]="Réunion", [103]="Anguilla", [104]="Antiqua and Barbuda", [105]="Aruba", [106]="The Bahamas", [107]="Barbados", [108]="Belize", [109]="Bermuda", [110]="Canada", [111]="Cayman Islands", [112]="Costa Rica", [113]="Cuba", [114]="Dominica", [115]="Dominican Republic", [116]="El Salvador", [117]="Grenada", [118]="Guadeloupe", [119]="Guatemala", [120]="Haiti", [121]="Honduras", [122]="Jamaica", [123]="Martinique", [124]="Mexico", [125]="Montserrat", [126]="Netherlands Antilles", [127]="Nicaragua", [128]="Panama", [129]="Puerto Rico", [130]="Saint Kitts and Nevis", [131]="Saint Lucia", [132]="St Vincent and Grenadines", [133]="Trinidad and Tobago", [134]="Turks and Caicos Is.", [135]="United States", [136]="British Virgin Islands", [137]="U.S. Virgin Islands", [138]="French Guiana", [139]="Suriname", [140]="Curaçao", [144]="Argentina", [145]="Bolivia", [146]="Brazil", [147]="Chile", [148]="Colombia", [149]="Ecuador", [150]="Paraguay", [151]="Peru", [152]="Uruguay", [153]="Venezuela", [159]="Gyuana", [161]="American Samoa", [162]="Australia", [163]="Cook Islands", [164]="Fiji", [165]="New Caledonia", [166]="New Zealand", [167]="Papua New Guinea", [168]="Samoa", [169]="Solomon Islands", [170]="Tahiti", [171]="Tonga", [172]="Vanuatu", [176]="Guam", [184]="Palau", [189]="Israel", [190]="Turkey", [191]="Albania", [192]="Andorra", [193]="Armenia", [194]="Austria", [195]="Azerbaijan", [196]="Belarus", [197]="Belgium", [198]="Bosnia and Herzegovina", [199]="Bulgaria", [200]="Croatia", [201]="Cyprus", [202]="Czech Republic", [203]="Denmark", [204]="England", [205]="Estonia", [206]="Faroe Islands", [207]="Finland", [208]="France", [209]="Georgia", [210]="Germany", [211]="Greece", [212]="Hungary", [213]="Iceland", [214]="Ireland", [215]="Italy", [216]="Kazakhstan", [217]="Latvia", [218]="Liechtenstein", [219]="Lithuania", [220]="Luxembourg", [221]="Macedonia", [222]="Malta", [223]="Moldova", [224]="Netherlands", [225]="Northern Ireland", [226]="Norway", [227]="Poland", [228]="Portugal", [229]="Romania", [230]="Russia", [231]="San Marino", [232]="Scotland", [234]="Slovakia", [235]="Slovenia", [236]="Spain", [237]="Sweden", [238]="Switzerland", [239]="Ukraine", [240]="Uzbekistan", [241]="Wales", [245]="Gibraltar", [250]="Monaco", [260]="Others", [298]="Taiwan", [303]="Serbia", [304]="Montenegro", [310]="Sint Maarten", [311]="Kosovo", [312]="South Sudan", 
+}
 
 local INFO_MAP = {
     {id = "weight",           name = "Weight",           offset = 0x01, bit_start = 0, bit_length = 8, max = 255, type = "int"},
     {id = "height",           name = "Height",           offset = 0x00, bit_start = 0, bit_length = 8, max = 255, type = "int"},
+    {id = "shirt_number",     name = "Shirt Number",     offset = 0x02, bit_start = 0, bit_length = 7, max = 127, type = "int"},
+    {id = "nationality",      name = "Nationality",      offset = 0x90, bit_start = 0, bit_length = 16,max = 1000,type = "select", labels = NATIONALITY_MAP},
     {id = "age",              name = "Age",              offset = 0x1C, bit_start = 0, bit_length = 6, max = 63,  type = "int"},
     {id = "stronger_foot",    name = "Stronger Foot",    offset = 0x03, bit_start = 7, bit_length = 1, max = 1,   type = "select", labels = {[0]="Right", [1]="Left"}},
     {id = "wf_usage",         name = "Weak Foot Usage",  offset = 0x23, bit_start = 0, bit_length = 2, max = 3,   type = "select", labels = {[0]="1", [1]="2", [2]="3", [3]="4"}},
@@ -159,6 +165,14 @@ local function replace_bits(original, new_value, start_bit, num_bits)
     return cleared + (clamped * (2^start_bit))
 end
 
+local function read_player_name(player_addr)
+    if not player_addr or player_addr == 0 then return "Unknown" end
+    local name_bytes = memory.read(player_addr + 0x38, 15)
+    if not name_bytes then return "Unknown" end
+    local name = string.match(name_bytes, '[^%z]*')
+    return (name and name ~= "") and name or "Unknown"
+end
+
 local function read_attribute(player_addr, attr_def)
     if not player_addr or player_addr == 0 then return 0 end
     local addr = player_addr + attr_def.offset
@@ -291,6 +305,12 @@ function m.overlay_on(ctx)
     if player_addr == 0 then
         display = display .. "WAITING FOR PLAYER DATA...\n"
     else
+        -- Header: #Number - Name
+        local p_name = read_player_name(player_addr)
+        local p_number = read_attribute(player_addr, INFO_MAP[3]) -- Shirt Number
+        display = display .. string.format("PLAYER: #%d - %s\n", p_number, p_name)
+        display = display .. "----------------------------\n"
+
         -- Calculate viewport
         local start_idx = 1
         local end_idx = total_items
