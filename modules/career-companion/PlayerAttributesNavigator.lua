@@ -270,6 +270,8 @@ local function format_value(attr_def, value)
     end
 end
 
+local MAX_VISIBLE_ITEMS = 20
+
 function m.overlay_on(ctx)
     local player_addr = 0
     if data_addr then
@@ -280,17 +282,43 @@ function m.overlay_on(ctx)
     end
 
     local cat = CATEGORIES[current_cat]
+    local map = cat.map
+    local total_items = #map
+    
     local display = string.format("Player Navigator - %s (%d/%d)\n", cat.name, current_cat, #CATEGORIES)
     display = display .. "============================\n\n"
 
     if player_addr == 0 then
         display = display .. "WAITING FOR PLAYER DATA...\n"
     else
-        for i, attr_def in ipairs(cat.map) do
+        -- Calculate viewport
+        local start_idx = 1
+        local end_idx = total_items
+        
+        if total_items > MAX_VISIBLE_ITEMS then
+            start_idx = math.max(1, current_index - math.floor(MAX_VISIBLE_ITEMS / 2))
+            end_idx = start_idx + MAX_VISIBLE_ITEMS - 1
+            
+            if end_idx > total_items then
+                end_idx = total_items
+                start_idx = end_idx - MAX_VISIBLE_ITEMS + 1
+            end
+        end
+
+        if start_idx > 1 then
+            display = display .. "      [... more above ...]\n"
+        end
+
+        for i = start_idx, end_idx do
+            local attr_def = map[i]
             local value = read_attribute(player_addr, attr_def)
             local marker = (i == current_index) and " <--" or ""
             local val_str = format_value(attr_def, value)
             display = display .. string.format("%-22s: %5s%s\n", attr_def.name, val_str, marker)
+        end
+
+        if end_idx < total_items then
+            display = display .. "      [... more below ...]\n"
         end
     end
 
