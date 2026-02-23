@@ -3,6 +3,7 @@
 -- Lua 5.1 Compatible
 
 local m = {}
+local VERSION = "1.0"
 
 -- Key definitions
 local KEY_PAGEUP   = 0x21  -- Navigate to previous attribute
@@ -25,6 +26,8 @@ local INFO_MAP = {
     {id = "nationality",      name = "Nationality",      offset = 0x90, bit_start = 0, bit_length = 16,max = 1000,type = "select", labels = NATIONALITY_MAP},
     {id = "age",              name = "Age",              offset = 0x1C, bit_start = 0, bit_length = 6, max = 63,  type = "int"},
     {id = "stronger_foot",    name = "Stronger Foot",    offset = 0x03, bit_start = 7, bit_length = 1, max = 1,   type = "select", labels = {[0]="Right", [1]="Left"}},
+    {id = "name_strip_club",  name = "Name Strip (Club)",offset = 0x75, type = "string", length = 15},
+    {id = "name_strip_nat",   name = "Name Strip (Nat)", offset = 0xB2, type = "string", length = 15},
     {id = "wf_usage",         name = "Weak Foot Usage",  offset = 0x23, bit_start = 0, bit_length = 2, max = 3,   type = "select", labels = {[0]="1", [1]="2", [2]="3", [3]="4"}},
     {id = "wf_accuracy",      name = "Weak Foot Accuracy",offset = 0x22, bit_start = 4, bit_length = 2, max = 3,   type = "select", labels = {[0]="1", [1]="2", [2]="3", [3]="4"}},
     {id = "form",             name = "Form",             offset = 0x17, bit_start = 4, bit_length = 3, max = 7,   type = "select", labels = {[0]="1", [1]="2", [2]="3", [3]="4", [4]="5", [5]="6", [6]="7", [7]="8"}},
@@ -39,6 +42,9 @@ local INFO_MAP = {
 }
 
 local POSITION_MAP = {
+    {id = "reg_pos", name = "Reg. Position", offset = 0x07, bit_start = 4, bit_length = 4, max = 12, type = "select", labels = {
+        [0]="GK", [1]="CB", [2]="LB", [3]="RB", [4]="DMF", [5]="CMF", [6]="LMF", [7]="RMF", [8]="AMF", [9]="LWF", [10]="RWF", [11]="SS", [12]="CF"
+    }},
     {id = "cf",  name = "CF", offset = 0x1F, bit_start = 1, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
     {id = "ss",  name = "SS", offset = 0x1F, bit_start = 3, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
     {id = "lwf", name = "LWF",offset = 0x1F, bit_start = 5, bit_length = 2, max = 2, type = "select", labels = {[0]="C", [1]="B", [2]="A"}},
@@ -136,12 +142,49 @@ local COM_SKILL_MAP = {
     {id = "long_ranger",       name = "Long Ranger",       offset = 0x24, bit_start = 2, bit_length = 1, max = 1, type = "bool"},
 }
 
+local TEAM_RELATED_MAP = {
+    {id = "team_role",        name = "Team Role",        offset = 0x150, bit_start = 0, bit_length = 5, max = 22, type = "select", labels = {
+        [0]="-", [1]="Youth Prospect", [2]="Protégé", [3]="Team Player", [4]="Playmaker", [5]="Star Player", [6]="Leader", [7]="General", [8]="Creator", [9]="Maestro", [10]="Workhorse", [11]="Smart Player", [12]="Fighter", [13]="Key Player", [14]="Superstar", [15]="Hero", [16]="Virtuoso", [17]="Conductor", [18]="Bandiera", [19]="Legend", [20]="Rising Star", [21]="Bad Boy", [22]="Risk-Taker"
+    }},
+    {id = "role_level",       name = "Role Level",       offset = 0x143, bit_start = 6, bit_length = 2, max = 3,  type = "int"},
+    {id = "lone_wolf",        name = "Team Player/Wolf", offset = 0x151, bit_start = 0, bit_length = 8, signed = true, type = "int"},
+    {id = "passion_comp",     name = "Passion/Composure",offset = 0x152, bit_start = 0, bit_length = 8, signed = true, type = "int"},
+    {id = "tech_strength",    name = "Tech/Strength",    offset = 0x153, bit_start = 0, bit_length = 8, signed = true, type = "int"},
+    {id = "insight_inst",     name = "Insight/Instinct", offset = 0x154, bit_start = 0, bit_length = 8, signed = true, type = "int"},
+    {id = "impact",           name = "Impact",           offset = 0x155, bit_start = 0, bit_length = 8, max = 255, type = "int"},
+    {id = "affection",        name = "Affection",        offset = 0x13E, bit_start = 0, bit_length = 8, max = 255, type = "int"},
+    {id = "max_affection",    name = "Max Affection (?)",offset = 0x13F, bit_start = 0, bit_length = 1, max = 1,   type = "bool"},
+    {id = "period_unavail",   name = "Period Unavail.",  offset = 0x148, bit_start = 0, bit_length = 8, max = 255, type = "int"},
+}
+
+local DAY_TO_DAY_MAP = {
+    {id = "stamina_bar",      name = "Stamina Bar",      offset = 0x146, bit_start = 0, bit_length = 7, max = 127, type = "int"},
+    {id = "match_form",       name = "Match Form Arrow", offset = 0x147, bit_start = 0, bit_length = 3, max = 4,   type = "select", labels = {
+        [0]="Terrible Form", [1]="Poor Form", [2]="Normal Form", [3]="Good Form", [4]="Top Form"
+    }},
+    {id = "blink_form",       name = "Blinking Form",    offset = 0x146, bit_start = 7, bit_length = 1, max = 1,   type = "bool"},
+    {id = "unavail_repeat",   name = "Period Unavail.",  offset = 0x148, bit_start = 0, bit_length = 8, max = 255, type = "int"},
+}
+
+local FINANCIAL_MAP = {
+    {id = "market_value",     name = "Market Value (€)", offset = 0x174, bit_start = 0, bit_length = 32, max = 2000000000, type = "int"},
+    {id = "annual_salary",    name = "Annual Salary (€)",offset = 0x15C, bit_start = 0, bit_length = 32, max = 2000000000, type = "int"},
+    {id = "contract_year",    name = "Contract Ends Yr", offset = 0x138, bit_start = 0, bit_length = 16, max = 3000, type = "int"},
+    {id = "contract_month",   name = "Contract Ends Mo", offset = 0x13A, bit_start = 0, bit_length = 8, max = 12,   type = "int"},
+    {id = "contract_day",     name = "Contract Ends Day",offset = 0x13B, bit_start = 0, bit_length = 8, max = 31,   type = "int"},
+    {id = "transfer_listed",  name = "Transfer Listed",  offset = 0x14A, bit_start = 1, bit_length = 1, max = 1,   type = "bool"},
+    {id = "loan_listed",      name = "Loan Listed",      offset = 0x14A, bit_start = 2, bit_length = 1, max = 1,   type = "bool"},
+}
+
 local CATEGORIES = {
     {name = "Player Info", map = INFO_MAP},
     {name = "Positions",   map = POSITION_MAP},
     {name = "Abilities",   map = ABILITY_MAP},
     {name = "Skills",      map = SKILL_MAP},
     {name = "COM Skills",  map = COM_SKILL_MAP},
+    {name = "Team Related",map = TEAM_RELATED_MAP},
+    {name = "Day to Day",  map = DAY_TO_DAY_MAP},
+    {name = "Financial",   map = FINANCIAL_MAP},
 }
 
 local current_cat = 1
@@ -176,30 +219,69 @@ end
 local function read_attribute(player_addr, attr_def)
     if not player_addr or player_addr == 0 then return 0 end
     local addr = player_addr + attr_def.offset
-    local bytes_needed = math.ceil((attr_def.bit_start + attr_def.bit_length) / 8)
-    if bytes_needed == 1 then
-        local byte_val = memory.unpack("u8", memory.read(addr, 1))
-        return extract_bits(byte_val, attr_def.bit_start, attr_def.bit_length)
-    else
-        local word_val = memory.unpack("u16", memory.read(addr, 2))
-        return extract_bits(word_val, attr_def.bit_start, attr_def.bit_length)
+
+    if attr_def.type == "string" then
+        local bytes = memory.read(addr, attr_def.length or 15)
+        return string.match(bytes or "", '[^%z]*') or ""
     end
+
+    local value = 0
+    local bytes_needed = math.ceil((attr_def.bit_start + attr_def.bit_length) / 8)
+    local data = memory.read(addr, math.max(bytes_needed, 4)) -- Read at least 4 for u32
+    if not data then return 0 end
+
+    if bytes_needed == 1 then
+        value = memory.unpack("u8", data:sub(1,1))
+    elseif bytes_needed == 2 then
+        value = memory.unpack("u16", data:sub(1,2))
+    else
+        value = memory.unpack("u32", data:sub(1,4))
+    end
+
+    local extracted = extract_bits(value, attr_def.bit_start, attr_def.bit_length)
+
+    if attr_def.signed then
+        local max_val = 2^attr_def.bit_length
+        if extracted >= max_val / 2 then
+            extracted = extracted - max_val
+        end
+    end
+
+    return extracted
 end
 
 local function write_attribute(player_addr, attr_def, new_value)
     if not player_addr or player_addr == 0 then return end
+    if attr_def.type == "string" then return end -- Strings are read-only for now
+
     local addr = player_addr + attr_def.offset
     local min_val = attr_def.min or 0
-    local clamped_value = math.max(min_val, math.min(attr_def.max, new_value))
+    local max_val = attr_def.max or (2^attr_def.bit_length - 1)
+    
+    if attr_def.signed then
+        min_val = -(2^(attr_def.bit_length-1))
+        max_val = 2^(attr_def.bit_length-1) - 1
+    end
+    
+    local clamped_value = math.max(min_val, math.min(max_val, new_value))
+    local store_value = clamped_value
+    if attr_def.signed and store_value < 0 then
+        store_value = store_value + 2^attr_def.bit_length
+    end
+
     local bytes_needed = math.ceil((attr_def.bit_start + attr_def.bit_length) / 8)
     if bytes_needed == 1 then
         local byte_val = memory.unpack("u8", memory.read(addr, 1))
-        byte_val = replace_bits(byte_val, clamped_value, attr_def.bit_start, attr_def.bit_length)
+        byte_val = replace_bits(byte_val, store_value, attr_def.bit_start, attr_def.bit_length)
         memory.write(addr, memory.pack("u8", byte_val))
-    else
+    elseif bytes_needed == 2 then
         local word_val = memory.unpack("u16", memory.read(addr, 2))
-        word_val = replace_bits(word_val, clamped_value, attr_def.bit_start, attr_def.bit_length)
+        word_val = replace_bits(word_val, store_value, attr_def.bit_start, attr_def.bit_length)
         memory.write(addr, memory.pack("u16", word_val))
+    else
+        local dword_val = memory.unpack("u32", memory.read(addr, 4))
+        dword_val = replace_bits(dword_val, store_value, attr_def.bit_start, attr_def.bit_length)
+        memory.write(addr, memory.pack("u32", dword_val))
     end
 end
 
@@ -246,6 +328,9 @@ function m.key_down(ctx, vkey)
             -- Toggle boolean
             local current_val = read_attribute(player_addr, attr_def)
             write_attribute(player_addr, attr_def, (current_val == 1) and 0 or 1)
+        elseif attr_def.type == "string" then
+            -- Strings are read-only
+            return
         else
             -- Integer / Select
             if press_start_time == 0 then press_start_time = os.clock() end
@@ -279,7 +364,12 @@ local function format_value(attr_def, value)
         return (value == 1) and "[ X]" or "[  ]"
     elseif attr_def.type == "select" and attr_def.labels then
         return attr_def.labels[value] or tostring(value)
+    elseif attr_def.type == "string" then
+        return value
     else
+        if attr_def.signed and type(value) == "number" and value > 0 then
+            return "+" .. tostring(value)
+        end
         return tostring(value)
     end
 end
@@ -299,7 +389,7 @@ function m.overlay_on(ctx)
     local map = cat.map
     local total_items = #map
     
-    local display = string.format("Player Navigator - %s (%d/%d)\n", cat.name, current_cat, #CATEGORIES)
+    local display = string.format("Player Navigator v%s - %s (%d/%d)\n", VERSION, cat.name, current_cat, #CATEGORIES)
     display = display .. "============================\n\n"
 
     if player_addr == 0 then
