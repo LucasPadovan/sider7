@@ -6,6 +6,11 @@ local m = {}
 m.version = "1.0"
 m.author = "LucasPadovan"
 
+-- NOTE: The core logic for UI presentation and attribute management has been 
+-- extracted into separate utility files for reuse in other modules:
+-- 1. ui-presenter.lua: Handles overlay rendering, viewport calculations, and standard formatting.
+-- 2. attribute-manager.lua: Handles memory reading/writing for player attributes and bit manipulation.
+
 -- Module metadata
 local CATEGORY = "📂 CAREER: Companion"
 local MODULE_NAME = "Player Manager"
@@ -213,6 +218,8 @@ local function replace_bits(original, new_value, start_bit, num_bits)
     return cleared + (clamped * (2^start_bit))
 end
 
+-- NOTE: Bit manipulation and reading functions are also available in attribute-manager.lua
+
 local function read_player_name(player_addr)
     if not player_addr or player_addr == 0 then return "Unknown" end
     local name_bytes = memory.read(player_addr + 0x38, 15)
@@ -380,6 +387,8 @@ local function format_value(attr_def, value)
 end
 
 local MAX_VISIBLE_ITEMS = 20
+
+-- NOTE: UI presentation, list formatting, and viewport logic are also available in ui-presenter.lua
 
 function m.overlay_on(ctx)
     local player_addr = 0

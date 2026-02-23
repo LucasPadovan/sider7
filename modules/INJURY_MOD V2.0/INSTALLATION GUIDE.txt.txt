@@ -1,0 +1,15 @@
+===============================================
+INSTALLATION GUIDE
+===============================================
+
+1. Copy injury_mod LUA file into Modules folder 
+2. Write:
+         lua.module = "injury_mod.lua"       -in Sider
+
+
+
+
+IF WORKING YOU WILL SEE SIDER OVERLAY WHEN PRESS SPACEBAR
+SEE "READ ME" FOR GUIDE ON VALUES.
+
+CREDIT:KINGPASTO

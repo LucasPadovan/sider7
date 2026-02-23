@@ -45,7 +45,12 @@ To ensure consistency across the Career Companion modules, agents should follow 
 - **Module Authorship**: Optionally include `m.author = "Name"` to attribute work.
 - **Header Structure**: Use a standard header showing `CATEGORY | MODULE_NAME vVERSION` followed by a separator.
 - **Footer Structure**: Include a standardized controls help line at the bottom of the overlay.
-- **UI Helpers**: Leverage `ctx.ui_helpers` (like `.separator()`) when available for consistent aesthetics.
+- **UI Helpers**: Leverage `ctx.ui_helpers` (like `.separator()`) when available. For overlay construction and viewport logic, use **[ui-presenter.lua](file:///Users/lucaspadovan/workspace/sider7/modules/lib/ui-presenter.lua)**.
+- **Attribute Management**: For reading/writing player memory attributes, use **[attribute-manager.lua](file:///Users/lucaspadovan/workspace/sider7/modules/lib/attribute-manager.lua)**.
+
+## 📁 Shared Libraries (modules/lib/)
+- `ui-presenter.lua`: Reusable logic for overlays, headers, footers, and scrolling lists.
+- `attribute-manager.lua`: Reusable logic for player memory operations and bit manipulation.
 
 ## 🤖 Instructions for Agents
 1. **Read this file** before proposing any new keybindings.
