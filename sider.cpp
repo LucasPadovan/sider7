@@ -75,6 +75,7 @@ lua_State *L = NULL;
 int _memory_lib_index = 0;
 int _fs_lib_index = 0;
 int _audio_lib_index = 0;
+int _overlay_lib_index = 0;
 
 struct FILE_HANDLE_INFO {
     HANDLE handle;
@@ -6323,6 +6324,97 @@ static int sider_context_register(lua_State *L)
     return 0;
 }
 
+static int sider_overlay_set_font_size(lua_State *L)
+{
+    float size = (float)luaL_checknumber(L, 1);
+    lua_pop(L, 1);
+    if (size > 0) {
+        _font_size = size;
+        _config->_overlay_font_size = (int)size;
+    }
+    return 0;
+}
+
+static int sider_overlay_set_text_color(lua_State *L)
+{
+    DWORD color;
+    if (lua_isnumber(L, 1)) {
+        color = (DWORD)lua_tointeger(L, 1);
+    } else {
+        const char *s = luaL_checkstring(L, 1);
+        if (strlen(s) >= 8) {
+            DWORD v;
+            if (sscanf(s, "%x", &v) == 1) {
+                // convert RRGGBBAA to AABBGGRR
+                color = ((v & 0x000000ff) << 24) | // A
+                        ((v & 0x0000ff00) << 8) | // B
+                        ((v & 0x00ff0000) >> 8) | // G
+                        ((v & 0xff000000) >> 24); // R
+            } else {
+                return luaL_error(L, "invalid color format: %s", s);
+            }
+        } else {
+             return luaL_error(L, "invalid color format: %s", s);
+        }
+    }
+    _config->_overlay_text_color = color;
+    lua_pop(L, 1);
+    return 0;
+}
+
+static int sider_overlay_set_background_color(lua_State *L)
+{
+    DWORD color;
+    if (lua_isnumber(L, 1)) {
+        color = (DWORD)lua_tointeger(L, 1);
+    } else {
+        const char *s = luaL_checkstring(L, 1);
+        if (strlen(s) >= 8) {
+            DWORD v;
+            if (sscanf(s, "%x", &v) == 1) {
+                color = ((v & 0x000000ff) << 24) | // A
+                        ((v & 0x0000ff00) << 8) | // B
+                        ((v & 0x00ff0000) >> 8) | // G
+                        ((v & 0xff000000) >> 24); // R
+            } else {
+                return luaL_error(L, "invalid color format: %s", s);
+            }
+        } else {
+             return luaL_error(L, "invalid color format: %s", s);
+        }
+    }
+    _config->_overlay_background_color = color;
+
+    // update g_vertices immediately
+    float r,g,b,a;
+    a = (float)((color >> 24) & 0xff) / 255.0;
+    b = (float)((color >> 16) & 0xff) / 255.0;
+    g = (float)((color >> 8) & 0xff) / 255.0;
+    r = (float)(color & 0xff) / 255.0;
+
+    for (int i=0; i<6; i++) {
+        g_vertices[i].r = r;
+        g_vertices[i].g = g;
+        g_vertices[i].b = b;
+        g_vertices[i].a = a;
+    }
+
+    lua_pop(L, 1);
+    return 0;
+}
+
+static int sider_overlay_set_font(lua_State *L)
+{
+    const char *font_name = luaL_checkstring(L, 1);
+    wchar_t *w_font_name = (wchar_t*)Utf8::utf8ToUnicode((const BYTE*)font_name);
+    if (w_font_name) {
+        _config->_overlay_font = w_font_name;
+        Utf8::free(w_font_name);
+    }
+    lua_pop(L, 1);
+    return 0;
+}
+
 static int sider_context_get_event_id(lua_State *L)
 {
     const char *event_key = luaL_checkstring(L, 1);
@@ -6457,6 +6549,10 @@ static void push_env_table(lua_State *L, module_t *m)
     lua_pushvalue(L, _match_lib_index);
     lua_setfield(L, -2, "match");
 
+    // overlay lib
+    lua_pushvalue(L, _overlay_lib_index);
+    lua_setfield(L, -2, "overlay");
+
     // z lib
     init_z_lib(L);
     lua_setfield(L, -2, "zlib");
@@ -6577,6 +6673,18 @@ void init_lua_support()
         lua_pushcclosure(L, sider_match_get_stats, 1);
         lua_settable(L, -3);
         _match_lib_index = lua_gettop(L);
+
+        // overlay library
+        lua_newtable(L);
+        lua_pushcfunction(L, sider_overlay_set_font);
+        lua_setfield(L, -2, "set_font");
+        lua_pushcfunction(L, sider_overlay_set_font_size);
+        lua_setfield(L, -2, "set_font_size");
+        lua_pushcfunction(L, sider_overlay_set_text_color);
+        lua_setfield(L, -2, "set_text_color");
+        lua_pushcfunction(L, sider_overlay_set_background_color);
+        lua_setfield(L, -2, "set_background_color");
+        _overlay_lib_index = lua_gettop(L);
 
         // kmp_search function
         lua_pushcfunction(L, sider_kmp_search);
