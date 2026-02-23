@@ -32,7 +32,7 @@ The new **PlayerAttributesNavigator.lua** script provides a simple, extensible i
 ### 📺 Example Display
 
 ```
-Player Attributes Navigator
+Player Manager
 ============================
 
 Height                :  180 / 255

@@ -14,7 +14,7 @@ The following keys are bound to core system functions or specific module navigat
 | `~` (Tilde) | Previous Module | `0xc0` |
 | `Shift + R` | Reload Modules | `0x10 + 0x52` |
 
-### Player Attributes Navigator (PlayerAttributesNavigator.lua)
+### Player Manager (PlayerAttributesNavigator.lua)
 These keys are used for navigating and modifying player attributes in the overlay.
 | Key | Function | Hex Code |
 |-----|----------|----------|
@@ -35,6 +35,17 @@ These keys are used for navigating and modifying player attributes in the overla
 Agents should avoid modifying or analyzing these files/folders unless explicitly requested:
 - `ball-root/` (Folder)
 - `modules/career-companion/master-league.lua` (File - DEPRECATED)
+
+## 🛠️ Coding Standards & UI Patterns
+
+To ensure consistency across the Career Companion modules, agents should follow these patterns:
+
+- **Overlay Construction**: Use `table.insert(lines, text)` and `table.concat(lines, "\n")` instead of frequent string concatenation. This is cleaner and more performant for complex overlays.
+- **Module Versioning**: Always include a `m.version = "X.X"` at the top of the module to track updates.
+- **Module Authorship**: Optionally include `m.author = "Name"` to attribute work.
+- **Header Structure**: Use a standard header showing `CATEGORY | MODULE_NAME vVERSION` followed by a separator.
+- **Footer Structure**: Include a standardized controls help line at the bottom of the overlay.
+- **UI Helpers**: Leverage `ctx.ui_helpers` (like `.separator()`) when available for consistent aesthetics.
 
 ## 🤖 Instructions for Agents
 1. **Read this file** before proposing any new keybindings.

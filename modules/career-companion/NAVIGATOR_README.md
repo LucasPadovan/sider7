@@ -1,4 +1,4 @@
-# Player Attributes Navigator - Quick Start Guide
+# Player Manager - Quick Start Guide
 
 ## 🎯 What is This?
 
@@ -57,7 +57,7 @@
 ## 📺 Example
 
 ```
-Player Attributes Navigator
+Player Manager
 ============================
 
 Height                :  180 / 255

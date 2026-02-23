@@ -1,9 +1,14 @@
--- Player Attributes Navigator for PES 2021
+-- Player Manager for PES 2021
 -- Navigate through categories with [ / ], attributes with PgUp/PgDn, modify with Home/End
 -- Lua 5.1 Compatible
 
 local m = {}
-local VERSION = "1.0"
+m.version = "1.0"
+m.author = "LucasPadovan"
+
+-- Module metadata
+local CATEGORY = "📂 CAREER: Companion"
+local MODULE_NAME = "Player Manager"
 
 -- Key definitions
 local KEY_PAGEUP   = 0x21  -- Navigate to previous attribute
@@ -389,17 +394,27 @@ function m.overlay_on(ctx)
     local map = cat.map
     local total_items = #map
     
-    local display = string.format("Player Navigator v%s - %s (%d/%d)\n", VERSION, cat.name, current_cat, #CATEGORIES)
-    display = display .. "============================\n\n"
+    local separator_fn = (ctx.ui_helpers and ctx.ui_helpers.separator) or function(len) return string.rep("-", len) end
+    local header_sep = (ctx.ui_helpers and ctx.ui_helpers.separator) and ctx.ui_helpers.separator(70, "═") or string.rep("=", 30)
+
+    local header_text = string.format("%s | %s v%s", CATEGORY, MODULE_NAME, m.version)
+    if m.author then
+        header_text = header_text .. " by " .. m.author
+    end
+    local header = string.format("%s\n%s", header_text, header_sep)
+    
+    local lines = {}
+    table.insert(lines, string.format("Category: %-18s (%d/%d)", cat.name, current_cat, #CATEGORIES))
+    table.insert(lines, separator_fn(70))
 
     if player_addr == 0 then
-        display = display .. "WAITING FOR PLAYER DATA...\n"
+        table.insert(lines, "WAITING FOR PLAYER DATA...")
     else
         -- Header: #Number - Name
         local p_name = read_player_name(player_addr)
         local p_number = read_attribute(player_addr, INFO_MAP[3]) -- Shirt Number
-        display = display .. string.format("PLAYER: #%d - %s\n", p_number, p_name)
-        display = display .. "----------------------------\n"
+        table.insert(lines, string.format("PLAYER: #%d - %s", p_number, p_name))
+        table.insert(lines, separator_fn(70))
 
         -- Calculate viewport
         local start_idx = 1
@@ -416,7 +431,7 @@ function m.overlay_on(ctx)
         end
 
         if start_idx > 1 then
-            display = display .. "      [... more above ...]\n"
+            table.insert(lines, "      [... more above ...]")
         end
 
         for i = start_idx, end_idx do
@@ -424,21 +439,18 @@ function m.overlay_on(ctx)
             local value = read_attribute(player_addr, attr_def)
             local marker = (i == current_index) and " <--" or ""
             local val_str = format_value(attr_def, value)
-            display = display .. string.format("%-22s: %5s%s\n", attr_def.name, val_str, marker)
+            table.insert(lines, string.format("%-25s: %s%s", attr_def.name, val_str, marker))
         end
 
         if end_idx < total_items then
-            display = display .. "      [... more below ...]\n"
+            table.insert(lines, "      [... more below ...]")
         end
     end
 
-    display = display .. "\n"
-    display = display .. "Controls:\n"
-    display = display .. "[ [ / ] ]      : Switch Category\n"
-    display = display .. "[Page Up/Down] : Navigate Attributes\n"
-    display = display .. "[Home/End]     : Change Value / Toggle\n"
-
-    return display
+    table.insert(lines, "")
+    table.insert(lines, "Controls: [SPACE] Toggle overlay | [ [ / ] ] Category | [PgUp/Dn] Navigate | [Home/End] Edit")
+    
+    return string.format("%s\n%s", header, table.concat(lines, "\n"))
 end
 
 function m.init(ctx)

@@ -1,4 +1,10 @@
 local m = {}
+m.version = "1.0"
+m.author = "JamesHoward333"
+
+-- Module metadata
+local CATEGORY = "💰 CAREER: Companion"
+local MODULE_NAME = "Budget Manager"
 
 local KEY_PAGEUP   = 0x21
 local KEY_PAGEDOWN = 0x22
@@ -134,15 +140,23 @@ function m.overlay_on(ctx)
         end
     end
 
-    return string.format(
-        "Realistic Budget Manager by JamesHoward333\n" ..
-        "--------------------------------------\n" ..
-        "Transfer Budget: %s\n" ..
-        "Salary Budget:   %s\n\n" ..
-        "[Page Up/Down] : +/- Transfer\n" ..
-        "[Home/End]      : +/- Salary",
-        format_money(t_val), format_money(s_val, true)
-    )
+    local separator_fn = (ctx.ui_helpers and ctx.ui_helpers.separator) or function(len) return string.rep("-", len) end
+    local header_sep = (ctx.ui_helpers and ctx.ui_helpers.separator) and ctx.ui_helpers.separator(70, "═") or string.rep("=", 30)
+
+    local header_text = string.format("%s | %s v%s", CATEGORY, MODULE_NAME, m.version)
+    if m.author then
+        header_text = header_text .. " by " .. m.author
+    end
+    local header = string.format("%s\n%s", header_text, header_sep)
+
+    local lines = {}
+    table.insert(lines, string.format("Transfer Budget: %s", format_money(t_val)))
+    table.insert(lines, string.format("Salary Budget:   %s", format_money(s_val, true)))
+    table.insert(lines, separator_fn(70))
+    table.insert(lines, "")
+    table.insert(lines, "Controls: [SPACE] Toggle overlay | [Page Up/Down] +/- Transfer | [Home/End] +/- Salary")
+
+    return string.format("%s\n%s", header, table.concat(lines, "\n"))
 end
 
 function m.init(ctx)
