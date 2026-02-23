@@ -52,6 +52,16 @@ To ensure consistency across the Career Companion modules, agents should follow 
 - `ui-presenter.lua`: Reusable logic for overlays, headers, footers, and scrolling lists.
 - `attribute-manager.lua`: Reusable logic for player memory operations and bit manipulation.
 
+## Coloring and font changes
+When writing or updating Lua overlay code, I will:
+
+- Start with a clean slate – call overlay.clear() at the beginning of overlay_on.
+- Set default styling – use overlay.set_font(name), overlay.set_font_size(size), and overlay.set_text_color(color) to establish the base style for the upcoming lines.
+- Add each line with overlay.add_line(text) – the line inherits the current font, size, and color.
+- Change styling mid‑overlay – before adding a line that needs a different appearance, call the appropriate overlay.set_text_color(newColor) and/or overlay.set_font_size(newSize).
+- Use markup only when a quick one‑off string is needed – embed \c[hex] and \s[num] tags inside a returned string, but prefer the table‑based API for clearer, maintainable code.
+- Never mix legacy plain‑string returns with the new API in the same module – keep the style consistent within a module.
+
 ## 🤖 Instructions for Agents
 1. **Read this file** before proposing any new keybindings.
 2. **Warn the user** if a requested feature might conflict with these protected keys.

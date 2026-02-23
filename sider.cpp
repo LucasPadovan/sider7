@@ -481,7 +481,15 @@ struct layout_t {
     float image_vmargin;
 };
 
+struct render_segment_t {
+    wstring text;
+    DWORD color;
+    float size;
+    FW1_RECTF rect;
+};
+
 overlay_image_t _overlay_image;
+vector<render_segment_t> _overlay_segments;
 
 struct dx11_t {
     ID3D11Device *Device;
@@ -2543,216 +2551,35 @@ bool module_set_kits(module_t *m, MATCH_INFO_STRUCT *mi)
             set_kit_info_from_lua_table(L, -1, away_ki, radar_color, NULL);
         }
         lua_pop(L,2);
-        LeaveCriticalSection(&_cs);
+            lua_pop(L,2);
+            LeaveCriticalSection(&_cs);
+        }
+        return result;
     }
-    return result;
-}
 
-char *module_ball_name(module_t *m, char *name)
-{
-    char *res = NULL;
-    if (m->evt_get_ball_name != 0) {
-        EnterCriticalSection(&_cs);
-        lua_pushvalue(m->L, m->evt_get_ball_name);
-        lua_xmove(m->L, L, 1);
-        // push params
-        lua_pushvalue(L, 1); // ctx
-        lua_pushstring(L, name);
-        if (lua_pcall(L, 2, 1, 0) != LUA_OK) {
-            const char *err = luaL_checkstring(L, -1);
-            logu_("[%d] lua ERROR from module_ball_name: %s\n", GetCurrentThreadId(), err);
-        }
-        else if (lua_isstring(L, -1)) {
-            const char *s = luaL_checkstring(L, -1);
-            memset(_ball_name, 0, sizeof(_ball_name));
-            strncpy(_ball_name, s, sizeof(_ball_name)-1);
-            res = _ball_name;
-        }
-        lua_pop(L, 1);
-        LeaveCriticalSection(&_cs);
-    }
-    return res;
-}
+// Rich text support
+static void parse_rich_text(const char *text, std::vector<std::pair<std::wstring, DWORD>>& segments) {
+    std::string s_text(text);
+    std::wregex re(L"\\{([0-9a-fA-F]{8})\\}(.*?)(?=\\{[0-9a-fA-F]{8}\\}|$)");
+    std::wsmatch match;
+    std::wstring ws_text = Utf8::utf8ToUnicode((void*)s_text.c_str());
 
-char *module_stadium_name(module_t *m, char *name, BYTE stadium_id, SCHEDULE_ENTRY *se)
-{
-    char *res = NULL;
-    if (m->evt_get_stadium_name != 0) {
-        EnterCriticalSection(&_cs);
-        lua_pushvalue(m->L, m->evt_get_stadium_name);
-        lua_xmove(m->L, L, 1);
-        // push params
-        lua_pushvalue(L, 1); // ctx
-        lua_pushstring(L, name);
-        lua_pushinteger(L, stadium_id);
-        if (se) {
-            lua_newtable(L);
-            lua_pushinteger(L, se->tournament_id);
-            lua_setfield(L, -2, "tournament_id");
-            lua_pushinteger(L, se->match_info);
-            lua_setfield(L, -2, "match_info");
-            lua_pushinteger(L, decode_team_id(se->home_team_encoded));
-            lua_setfield(L, -2, "home_team");
-            lua_pushinteger(L, decode_team_id(se->away_team_encoded));
-            lua_setfield(L, -2, "away_team");
-        }
-        else {
-            lua_pushnil(L);
-        }
-        if (lua_pcall(L, 4, 1, 0) != LUA_OK) {
-            const char *err = luaL_checkstring(L, -1);
-            logu_("[%d] lua ERROR from module_stadium_name: %s\n", GetCurrentThreadId(), err);
-        }
-        else if (lua_isstring(L, -1)) {
-            const char *s = luaL_checkstring(L, -1);
-            memset(_stadium_name, 0, sizeof(_stadium_name));
-            strncpy(_stadium_name, s, sizeof(_stadium_name)-1);
-            res = _stadium_name;
-        }
-        lua_pop(L, 1);
-        LeaveCriticalSection(&_cs);
-    }
-    return res;
-}
+    auto begin = std::wsregex_iterator(ws_text.begin(), ws_text.end(), re);
+    auto end = std::wsregex_iterator();
 
-void module_show(module_t *m)
-{
-    if (m->evt_show != 0) {
-        EnterCriticalSection(&_cs);
-        lua_pushvalue(m->L, m->evt_show);
-        lua_xmove(m->L, L, 1);
-        // push params
-        lua_pushvalue(L, 1); // ctx
-        if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
-            const char *err = luaL_checkstring(L, -1);
-            logu_("[%d] lua ERROR from module_show: %s\n", GetCurrentThreadId(), err);
-            lua_pop(L, 1);
-        }
-        LeaveCriticalSection(&_cs);
-    }
-}
-
-void module_hide(module_t *m)
-{
-    EnterCriticalSection(&_cs);
-    if (m->evt_hide != 0) {
-        lua_pushvalue(m->L, m->evt_hide);
-        lua_xmove(m->L, L, 1);
-        // push params
-        lua_pushvalue(L, 1); // ctx
-        if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
-            const char *err = luaL_checkstring(L, -1);
-            logu_("[%d] lua ERROR from module_hide: %s\n", GetCurrentThreadId(), err);
-            lua_pop(L, 1);
+    for (std::wsregex_iterator i = begin; i != end; ++i) {
+        match = *i;
+        if (match.size() == 3) {
+            std::wstring color_str = match[1].str();
+            std::wstring segment_text = match[2].str();
+            DWORD color = std::stoul(color_str, nullptr, 16);
+            segments.push_back({segment_text, color});
         }
     }
-    _block_input = false;
-    _hard_block = false;
-    LeaveCriticalSection(&_cs);
-}
 
-void module_on_frame(module_t *m)
-{
-    if (m->evt_display_frame != 0) {
-        EnterCriticalSection(&_cs);
-        lua_pushvalue(m->L, m->evt_display_frame);
-        lua_xmove(m->L, L, 1);
-        // push params
-        lua_pushvalue(L, 1); // ctx
-        if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
-            const char *err = luaL_checkstring(L, -1);
-            logu_("[%d] lua ERROR from module_display_frame: %s\n", GetCurrentThreadId(), err);
-            lua_pop(L, 1);
-        }
-        LeaveCriticalSection(&_cs);
-    }
-}
-
-void module_overlay_on(module_t *m, char **text, char **image_path, struct layout_t *opts)
-{
-    *text = NULL;
-    *image_path = NULL;
-    if (m->evt_overlay_on != 0) {
-        PERF_TIMER(_overlay_stats);
-        EnterCriticalSection(&_cs);
-        // garbage collection
-        lua_gc(L, _config->_lua_gc_opt, 0);
-        lua_pushvalue(m->L, m->evt_overlay_on);
-        lua_xmove(m->L, L, 1);
-        // push params
-        lua_pushvalue(L, 1); // ctx
-        if (lua_pcall(L, 1, 3, 0) != LUA_OK) {
-            const char *err = luaL_checkstring(L, -1);
-            logu_("[%d] lua ERROR from module_overlay_on: %s\n", GetCurrentThreadId(), err);
-            lua_pop(L, 1);
-        }
-        else {
-            // check return values
-            if (lua_isstring(L, -3)) {
-                const char *s = luaL_checkstring(L, -3);
-                _overlay_utf8_text[0] = '\0';
-                strncat(_overlay_utf8_text, s, sizeof(_overlay_utf8_text)-1);
-                *text = _overlay_utf8_text;
-                // strip any trailing whitespace
-                char *res = *text;
-                if (s[0] != '\0') {
-                    char *p = res + strlen(res) - 1;
-                    while ((p >= res) && ((p[0] == '\r') || (p[0] == '\n') || (p[0] == ' '))) {
-                        p[0] = '\0';
-                        p--;
-                    }
-                }
-            }
-            if (lua_isstring(L, -2)) {
-                const char *s = luaL_checkstring(L, -2);
-                _overlay_utf8_image_path[0] = '\0';
-                strncat(_overlay_utf8_image_path, s, sizeof(_overlay_utf8_image_path)-1);
-                *image_path = _overlay_utf8_image_path;
-            }
-            if (lua_istable(L, -1)) {
-                lua_getfield(L, -1, "image_width");
-                if (lua_isnumber(L, -1)) {
-                    double value = lua_tonumber(L, -1);
-                    opts->image_width = value; // width in pixels
-                    if (value < 1.0f) {
-                        // treat as screen-width percentage
-                        opts->image_width = DX11.Width * value;
-                    }
-                }
-                lua_pop(L, 1);
-                lua_getfield(L, -1, "image_height");
-                if (lua_isnumber(L, -1)) {
-                    double value = lua_tonumber(L, -1);
-                    opts->image_height = value; // height in pixels
-                    if (value < 1.0f) {
-                        // treat as screen-height percentage
-                        opts->image_height = DX11.Height * value;
-                    }
-                }
-                lua_pop(L, 1);
-                lua_getfield(L, -1, "image_aspect_ratio");
-                if (lua_isnumber(L, -1)) {
-                    double value = lua_tonumber(L, -1);
-                    opts->image_aspect_ratio = value;
-                    opts->has_image_ar = true;
-                }
-                lua_pop(L, 1);
-                lua_getfield(L, -1, "image_hmargin");
-                if (lua_isnumber(L, -1)) {
-                    opts->image_hmargin = lua_tointeger(L, -1); // hmargin in pixels
-                    opts->has_image_hmargin = true;
-                }
-                lua_pop(L, 1);
-                lua_getfield(L, -1, "image_vmargin");
-                if (lua_isnumber(L, -1)) {
-                    opts->image_vmargin = lua_tointeger(L, -1); // vmargin in pixels
-                    opts->has_image_vmargin = true;
-                }
-                lua_pop(L, 1);
-            }
-            lua_pop(L, 3);
-        }
-        LeaveCriticalSection(&_cs);
+    // If no rich text tags found, treat as a single segment with default color
+    if (segments.empty() && !ws_text.empty()) {
+        segments.push_back({ws_text, _config->_overlay_text_color});
     }
 }
 
@@ -3358,11 +3185,24 @@ int prep_ui(float font_size, float right_margin)
     rectIn.Top = 0.0f;
     rectIn.Right = DX11.Width - right_margin;
     rectIn.Bottom = DX11.Height;
-	FW1_RECTF rect = g_pFontWrapper->MeasureString(_overlay_text, _config->_overlay_font.c_str(), font_size, &rectIn, flags);
-    //logu_("rect: %0.2f,%0.2f,%0.2f,%0.2f\n", rect.Left,rect.Top,rect.Right,rect.Bottom);
-    float height = rect.Bottom;
+    
+    // Measure rich text
+    float current_x = rectIn.Left;
+    float max_width = 0.0f;
+    float total_height = 0.0f;
+    std::vector<std::pair<std::wstring, DWORD>> segments;
+    parse_rich_text(Utf8::unicodeToUtf8(_overlay_text), segments);
+
+    for (const auto& segment : segments) {
+        FW1_RECTF segment_rect = g_pFontWrapper->MeasureString(segment.first.c_str(), _config->_overlay_font.c_str(), font_size, &rectIn, flags);
+        max_width = std::max(max_width, current_x + (segment_rect.Right - segment_rect.Left));
+        total_height = std::max(total_height, segment_rect.Bottom - segment_rect.Top);
+        current_x += (segment_rect.Right - segment_rect.Left); // Advance X for next segment
+    }
+
+    float height = total_height;
     if (height < 0) { height = DX11.Height + height; }
-    float rel_height = (height + rect.Top) / DX11.Height + 0.005;
+    float rel_height = (height + rectIn.Top) / DX11.Height + 0.005;
 
     if (_overlay_image.have && _overlay_image.height > 0) {
         float rel_image_height = ((float)_overlay_image.height + _overlay_image.vmargin*2) / DX11.Height;
@@ -3425,18 +3265,26 @@ void draw_text(float font_size, float right_margin)
     rectIn.Right = DX11.Width - right_margin;
     rectIn.Bottom = DX11.Height;
 
-	g_pFontWrapper->DrawString(
-		DX11.Context,
-        _overlay_text,
-        _config->_overlay_font.c_str(),
-		font_size,// Font size
-		//DX11.Width*0.01f,// X position
-		//y,// Y position
-        &rectIn,
-        _config->_overlay_text_color, //0xd080ff80 - Text color, 0xAaBbGgRr
-        NULL, NULL,
-		flags //0// Flags (for example FW1_RESTORESTATE to keep context states unchanged)
-	);
+    // Draw rich text segments
+    float current_x = rectIn.Left;
+    std::vector<std::pair<std::wstring, DWORD>> segments;
+    parse_rich_text(Utf8::unicodeToUtf8(_overlay_text), segments);
+
+    for (const auto& segment : segments) {
+        g_pFontWrapper->DrawString(
+            DX11.Context,
+            segment.first.c_str(),
+            _config->_overlay_font.c_str(),
+            font_size,
+            current_x, // X position
+            rectIn.Top, // Y position
+            segment.second, // Text color
+            NULL, NULL,
+            flags // Flags (for example FW1_RESTORESTATE to keep context states unchanged)
+        );
+        FW1_RECTF segment_rect = g_pFontWrapper->MeasureString(segment.first.c_str(), _config->_overlay_font.c_str(), font_size, &rectIn, flags);
+        current_x += (segment_rect.Right - segment_rect.Left); // Advance X for next segment
+    }
 	//pFontWrapper->Release();
 	//pFW1Factory->Release();
 }
